@@ -3,26 +3,28 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Академія Руху - Розумний Графік</title>
+    <title>Академія Руху - Розумний Розклад</title>
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <style>
-        /* Базові стилі для типів занять */
+        /* Базові кольори клітинок постійного графіку */
         .cell-free { background-color: #e5e7eb; color: #374151; }   /* Сірий */
         .cell-group { background-color: #c084fc; color: #ffffff; }  /* Фіолетовий */
         .cell-indiv { background-color: #fde047; color: #1f2937; }  /* Жовтий */
         
-        /* Стиль для імені відвідувача, який скасував заняття */
+        /* Червоне підсвічування ЛИШЕ для відсутньої людини */
         .client-canceled {
-            background-color: #f87171 !important; /* Червоне тло навколо імені */
+            background-color: #ef4444 !important; /* Яскраво-червоний */
             color: #ffffff !important;
             text-decoration: line-through;
-            padding: 1px 4px;
+            padding: 2px 6px;
             border-radius: 4px;
             display: inline-block;
+            font-weight: bold;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.15);
         }
         .client-normal {
             display: inline-block;
-            padding: 1px 4px;
+            padding: 2px 4px;
         }
     </style>
 </head>
@@ -68,7 +70,7 @@
                         </tbody>
                 </table>
             </div>
-            <p class="text-xs text-gray-400 mt-2 text-center">💡 Натисніть/затисніть клітинку, щоб внести людей або змінити колір.</p>
+            <p class="text-xs text-gray-400 mt-2 text-center">💡 Натисніть на клітинку, щоб вписати людей (через кому) або змінити колір.</p>
         </section>
 
         <section id="tab-trainers" class="tab-content hidden">
@@ -89,14 +91,14 @@
                 <div class="space-y-4">
                     <div>
                         <label class="block text-xs font-semibold text-gray-500 mb-1">Пошук відвідувача (ПІБ)</label>
-                        <input type="text" id="cancel-client" placeholder="Введіть ім'я або виберіть зі списку" class="w-full p-2 border rounded-lg focus:outline-none" list="clients-datalist">
+                        <input type="text" id="cancel-client" placeholder="Введіть ім'я (напр. Матеуш Ангеліна)" class="w-full p-2 border rounded-lg focus:outline-none" list="clients-datalist">
                         <datalist id="clients-datalist"></datalist>
                     </div>
                     
                     <div class="grid grid-cols-2 gap-2">
                         <div>
                             <label class="block text-xs font-semibold text-gray-500 mb-1">Дата початку відсутності</label>
-                            <input type="date" id="cancel-start-date" class="w-full p-2 border rounded-lg bg-white" onchange="updateCancelHoursSelect()">
+                            <input type="date" id="cancel-start-date" class="w-full p-2 border rounded-lg bg-white">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-gray-500 mb-1">Дата завершення</label>
@@ -104,18 +106,7 @@
                         </div>
                     </div>
 
-                    <div class="grid grid-cols-2 gap-2">
-                        <div>
-                            <label class="block text-xs font-semibold text-gray-500 mb-1">З якої години</label>
-                            <select id="cancel-start-hour" class="w-full p-2 border rounded-lg bg-white"></select>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold text-gray-500 mb-1">По яку годину (включно)</label>
-                            <select id="cancel-end-hour" class="w-full p-2 border rounded-lg bg-white"></select>
-                        </div>
-                    </div>
-
-                    <button onclick="addCancelation()" class="w-full bg-red-500 text-white py-2 rounded-lg font-medium hover:bg-red-600 transition shadow">Зафіксувати період відсутності</button>
+                    <button onclick="addCancelation()" class="w-full bg-red-500 text-white py-2 rounded-lg font-medium hover:bg-red-600 transition shadow text-sm">Зафіксувати період відсутності</button>
                 </div>
 
                 <h3 class="font-semibold text-gray-600 mt-6 mb-2">Активні відміни занять:</h3>
@@ -130,8 +121,8 @@
             <p id="modal-subtitle" class="text-xs text-gray-400 text-center mb-3"></p>
             <div class="space-y-3">
                 <div>
-                    <label class="block text-xs font-semibold text-gray-500 mb-1">Відвідувачі (через кому або з нового рядка)</label>
-                    <textarea id="modal-text" rows="3" class="w-full p-2 border rounded-lg text-sm" placeholder="Приклад: Іванов І., Петров П."></textarea>
+                    <label class="block text-xs font-semibold text-gray-500 mb-1">Відвідувачі (через кому)</label>
+                    <textarea id="modal-text" rows="3" class="w-full p-2 border rounded-lg text-sm" placeholder="Матеуш Ангеліна, Корсак Вадим, Чуріна Інна"></textarea>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-500 mb-1">Тип години (Колір)</label>
@@ -150,35 +141,35 @@
     </div>
 
     <script>
-        // Ініціалізація та завантаження збережених даних
-        let data = JSON.parse(localStorage.getItem('academy_crm_v2')) || {
-            trainers: ['Олександр', 'Марія'],
-            // Постійний графік прив'язаний до дня тижня (0 - Нд, 1 - Пн ... 6 - Сб)
-            permanentSchedule: {}, // Структура: permanentSchedule[weekday][time][trainer] = { text: '', type: 'free' }
-            cancelations: [] // Структура: { client: '', startDate: '', endDate: '', startHour: '', endHour: '' }
+        // Завантаження збережених даних
+        let data = JSON.parse(localStorage.getItem('academy_crm_v3')) || {
+            trainers: ['Марія', 'Олександр'],
+            permanentSchedule: {}, // Структура: [weekday][time][trainer] = { text: '', type: 'free' }
+            cancelations: [] // Структура: { client: '', startDate: '', endDate: '' }
         };
 
-        const weekdayNames = ['Неділя', 'Понеділок', 'Вівторок', 'Середа', 'Четвер', 'П' + 'ятниця', 'Субота'];
+        const weekdayNames = ['Неділя', 'Понеділок', 'Вівторок', 'Середа', 'Четвер', 'П\'ятниця', 'Субота'];
         let activeTarget = null;
 
-        // Встановлюємо поточну дату в календар (сьогодні)
+        // Встановлюємо сьогоднішню дату за замовчуванням
         const dateInput = document.getElementById('schedule-date');
-        const todayStr = new Date().toISOString().split('T')[0];
-        dateInput.value = todayStr;
+        if (!dateInput.value) {
+            dateInput.value = new Date().toISOString().split('T')[0];
+        }
 
         function saveData() {
-            localStorage.setItem('academy_crm_v2', JSON.stringify(data));
+            localStorage.setItem('academy_crm_v3', JSON.stringify(data));
             updateClientsDatalist();
         }
 
-        // Керування датами
+        // Обробка зміни дати в календарі
         function onDateChanged() {
             const selectedDate = new Date(dateInput.value);
             const weekdayIndex = selectedDate.getDay();
             
             if (weekdayIndex === 0) {
                 document.getElementById('date-weekday-display').innerText = "❌ Неділя — Вихідний день";
-                document.getElementById('table-body').innerHTML = '<tr><td colspan="100%" class="p-8 text-center text-gray-400 font-medium">У неділю "Академія Руху" не працює. Оберіть інший день.</td></tr>';
+                document.getElementById('table-body').innerHTML = '<tr><td colspan="100%" class="p-8 text-center text-gray-400 font-medium">У неділю центр не працює. Оберіть інший день.</td></tr>';
             } else {
                 document.getElementById('date-weekday-display').innerText = `День тижня: ${weekdayNames[weekdayIndex]}`;
                 renderSchedule();
@@ -192,7 +183,7 @@
             onDateChanged();
         }
 
-        // Динамічний список годин
+        // Визначення робочих годин
         function getHoursForWeekday(weekdayIndex) {
             let hours = [];
             let start = 7, end = 21;
@@ -203,26 +194,20 @@
             return hours;
         }
 
-        // Перетворення години у числове значення для зручності порівняння періодів
-        function hourToNumber(hourStr) {
-            return parseInt(hourStr.split(':')[0]);
-        }
-
-        // ВІЗУАЛІЗАЦІЯ ГРАФІКУ
+        // ГОЛОВНИЙ РЕНДЕР ТАБЛИЦІ
         function renderSchedule() {
             const selectedDateStr = dateInput.value;
             const selectedDate = new Date(selectedDateStr);
             const weekday = selectedDate.getDay();
 
-            if (weekday === 0) return; // Неділя не рендериться
+            if (weekday === 0) return;
 
             const head = document.getElementById('table-head');
             const body = document.getElementById('table-body');
             
-            // Назва стовпчиків
             head.innerHTML = `<th class="p-2 border border-gray-200 bg-gray-100 sticky left-0 z-10 w-20">Година</th>`;
             data.trainers.forEach(t => {
-                head.innerHTML += `<th class="p-2 border border-gray-200 min-w-[120px] text-center bg-gray-50 font-bold">${t}</th>`;
+                head.innerHTML += `<th class="p-2 border border-gray-200 min-w-[140px] text-center bg-gray-50 font-bold">${t}</th>`;
             });
 
             body.innerHTML = '';
@@ -233,7 +218,6 @@
                 row.innerHTML = `<td class="p-2 border border-gray-200 bg-gray-50 font-bold sticky left-0 z-10 text-center">${hour}</td>`;
 
                 data.trainers.forEach(trainer => {
-                    // Ініціалізація структури, якщо порожня
                     if (!data.permanentSchedule[weekday]) data.permanentSchedule[weekday] = {};
                     if (!data.permanentSchedule[weekday][hour]) data.permanentSchedule[weekday][hour] = {};
                     if (!data.permanentSchedule[weekday][hour][trainer]) {
@@ -242,23 +226,27 @@
 
                     let cell = data.permanentSchedule[weekday][hour][trainer];
                     let td = document.createElement('td');
-                    td.className = `p-2 border border-gray-200 text-center font-medium cursor-pointer transition-all cell-${cell.type} min-h-[45px]`;
+                    td.className = `p-2 border border-gray-200 text-center transition-all cell-${cell.type} min-h-[50px] font-medium`;
 
                     if (!cell.text || cell.text.trim() === '') {
                         td.innerText = '—';
                     } else {
-                        // Розділяємо відвідувачів у клітинці
-                        // Можна вносити через кому або з нового рядка
-                        let clientsArray = cell.text.split(/,|\\n/).map(c => c.trim()).filter(c => c !== '');
-                        td.innerHTML = ''; // Очищуємо для наповнення smart-елементами
+                        // Розбиваємо клітинку на окремих людей (через кому або крапку з комою)
+                        let clientsArray = cell.text.split(/,|;/).map(c => c.trim()).filter(c => c !== '');
+                        td.innerHTML = ''; 
 
                         clientsArray.forEach((client, idx) => {
-                            // Перевіряємо, чи має цей конкретний клієнт скасування на цю дату і годину
+                            // РОЗУМНА ПЕРЕВІРКА НА СКАСУВАННЯ:
+                            // Чи є активне скасування для ЦІЄЇ людини в ЦЕЙ діапазон дат?
                             const isCanceled = data.cancelations.some(can => {
-                                const matchName = client.toLowerCase().includes(can.client.toLowerCase()) || can.client.toLowerCase().includes(client.toLowerCase());
-                                const inDateRange = selectedDateStr >= can.startDate && selectedDateStr <= can.endDate;
-                                const inHourRange = hourToNumber(hour) >= hourToNumber(can.startHour) && hourToNumber(hour) <= hourToNumber(can.endHour);
-                                return matchName && inDateRange && inHourRange;
+                                const cleanClientInput = can.client.toLowerCase().trim();
+                                const cleanCurrentClient = client.toLowerCase().trim();
+                                
+                                // Перевірка взаємного входження імен, щоб уникнути проблем із регістрами чи пропусками
+                                const nameMatches = cleanCurrentClient.includes(cleanClientInput) || cleanClientInput.includes(cleanCurrentClient);
+                                const dateMatches = selectedDateStr >= can.startDate && selectedDateStr <= can.endDate;
+                                
+                                return nameMatches && dateMatches;
                             });
 
                             let span = document.createElement('span');
@@ -267,31 +255,24 @@
                             
                             td.appendChild(span);
                             if (idx < clientsArray.length - 1) {
-                                td.innerHTML += '<br>'; // роздільник на екрані смартфона
+                                td.innerHTML += '<br>'; // Перенос рядка між відвідувачами
                             }
                         });
                     }
 
-                    // Обробка подій тапу/затискання для смартфонів
-                    let pressTimer;
-                    const startPress = () => pressTimer = setTimeout(() => openModal(weekday, hour, trainer), 400);
-                    const cancelPress = () => clearTimeout(pressTimer);
-
+                    // Події для відкриття вікна редагування
                     td.onclick = () => openModal(weekday, hour, trainer);
-                    td.addEventListener('touchstart', startPress, {passive: true});
-                    td.addEventListener('touchend', cancelPress);
-
                     row.appendChild(td);
                 });
                 body.appendChild(row);
             });
         }
 
-        // МОДАЛЬНЕ ВІКНО РЕДАГУВАННЯ
+        // МОДАЛЬНЕ ВІКНО КЛІТИНКИ
         function openModal(weekday, hour, trainer) {
             activeTarget = { weekday, hour, trainer };
             const cell = data.permanentSchedule[weekday][hour][trainer];
-            document.getElementById('modal-subtitle').innerText = `${weekdayNames[weekday]}, час ${hour} -> тренер ${trainer}`;
+            document.getElementById('modal-subtitle').innerText = `${weekdayNames[weekday]}, о ${hour} до тренера ${trainer}`;
             document.getElementById('modal-text').value = cell.text || '';
             document.getElementById('modal-type').value = cell.type || 'free';
             document.getElementById('edit-modal').classList.remove('hidden');
@@ -312,7 +293,7 @@
             renderSchedule();
         }
 
-        // ТРЕНЕРИ
+        // УПРАВЛІННЯ ТРЕНЕРАМИ
         function renderTrainers() {
             const list = document.getElementById('trainers-list');
             list.innerHTML = '';
@@ -337,50 +318,29 @@
         }
 
         function deleteTrainer(index) {
-            if (confirm(`Видалити тренера ${data.trainers[index]} та його стовпчик з розкладу?`)) {
+            if (confirm(`Видалити тренера ${data.trainers[index]}?`)) {
                 data.trainers.splice(index, 1);
                 saveData();
                 renderTrainers();
             }
         }
 
-        // ВІДМІНИ ТА ДИНАМІЧНІ ГОДИНИ В ЗАЛЕЖНОСТІ ВІД ДАТИ
-        function updateCancelHoursSelect() {
-            const startHourSelect = document.getElementById('cancel-start-hour');
-            const endHourSelect = document.getElementById('cancel-end-hour');
-            const dateVal = document.getElementById('cancel-start-date').value;
-            
-            startHourSelect.innerHTML = '';
-            endHourSelect.innerHTML = '';
-
-            let weekday = 1; // За замовчуванням Пн
-            if (dateVal) {
-                weekday = new Date(dateVal).getDay();
-            }
-            
-            const hours = getHoursForWeekday(weekday === 0 ? 1 : weekday); // Якщо обрана неділя, підставимо години буднів
-            hours.forEach(h => {
-                startHourSelect.innerHTML += `<option value="${h}">${h}</option>`;
-                endHourSelect.innerHTML += `<option value="${h}">${h}</option>`;
-            });
-            // Ставимо за замовчуванням кінець дня на останню годину
-            endHourSelect.value = hours[hours.length - 1];
-        }
-
+        // УПРАВЛІННЯ ВІДМІНАМИ
         function renderCancelations() {
             const list = document.getElementById('cancelations-list');
             list.innerHTML = '';
-            data.cancelations.forEach((c, index) => {
+            // Сортуємо відміни від новіших до старіших
+            data.cancelations.slice().reverse().forEach((c, i) => {
+                const originalIndex = data.cancelations.length - 1 - i;
                 list.innerHTML += `
                     <li class="flex justify-between items-center py-3 bg-red-50 px-3 rounded-xl my-2 border border-red-100 shadow-sm">
                         <div class="flex-1 pr-2">
                             <span class="font-bold text-red-700 text-base block">${c.client}</span> 
                             <span class="text-xs text-gray-600 block mt-0.5">
-                                📅 <b>Період:</b> з ${c.startDate} по ${c.endDate}<br>
-                                🕒 <b>Час:</b> з ${c.startHour} по ${c.endHour} (включно)
+                                📅 Відсутній(я) з <b>${formatDate(c.startDate)}</b> по <b>${formatDate(c.endDate)}</b>
                             </span>
                         </div>
-                        <button onclick="deleteCancelation(${index})" class="bg-white text-gray-400 hover:text-red-500 shadow-sm w-8 h-8 rounded-full border border-gray-100 font-bold">✕</button>
+                        <button onclick="deleteCancelation(${originalIndex})" class="bg-white text-gray-400 hover:text-red-500 shadow-sm w-8 h-8 rounded-full border border-gray-100 font-bold">✕</button>
                     </li>`;
             });
         }
@@ -389,12 +349,10 @@
             const clientInput = document.getElementById('cancel-client');
             const startDate = document.getElementById('cancel-start-date').value;
             const endDate = document.getElementById('cancel-end-date').value;
-            const startHour = document.getElementById('cancel-start-hour').value;
-            const endHour = document.getElementById('cancel-end-hour').value;
             const client = clientInput.value.trim();
 
             if (!client || !startDate || !endDate) {
-                alert("Будь ласка, заповніть ім'я відвідувача та обидві плани дат!");
+                alert("Заповніть ПІБ відвідувача та обидві дати!");
                 return;
             }
 
@@ -403,11 +361,12 @@
                 return;
             }
 
-            data.cancelations.push({ client, startDate, endDate, startHour, endHour });
+            data.cancelations.push({ client, startDate, endDate });
             saveData();
             
             clientInput.value = '';
             renderCancelations();
+            alert(`Тимчасову відсутність для ${client} успішно зафіксовано!`);
         }
 
         function deleteCancelation(index) {
@@ -416,7 +375,13 @@
             renderCancelations();
         }
 
-        // Автозаповнення (база імен з усього постійного розкладу)
+        // Допоміжне форматування дати для списку
+        function formatDate(dateStr) {
+            const d = dateStr.split('-');
+            return `${d[2]}.${d[1]}.${d[0]}`;
+        }
+
+        // Розумне збирання унікальних імен для випадаючого списку підказок
         function updateClientsDatalist() {
             const datalist = document.getElementById('clients-datalist');
             let clients = new Set();
@@ -426,7 +391,7 @@
                     for (let trainer in data.permanentSchedule[wd][time]) {
                         let text = data.permanentSchedule[wd][time][trainer].text;
                         if (text) {
-                            text.split(/,|\\n/).forEach(name => {
+                            text.split(/,|;/).forEach(name => {
                                 let cleanName = name.trim();
                                 if (cleanName !== '' && cleanName !== '—') clients.add(cleanName);
                             });
@@ -441,7 +406,7 @@
             });
         }
 
-        // НАВІГАЦІЯ
+        // НАВІГАЦІЯ ВКЛАДОК
         function switchTab(tabId) {
             document.querySelectorAll('.tab-content').forEach(el => el.classList.replace('block', 'hidden'));
             document.getElementById(`tab-${tabId}`).classList.replace('hidden', 'block');
@@ -452,15 +417,12 @@
             if(tabId === 'schedule') onDateChanged();
             if(tabId === 'trainers') renderTrainers();
             if(tabId === 'cancelations') {
-                // Виставляємо за замовчуванням сьогоднішню дату в меню скасувань
                 document.getElementById('cancel-start-date').value = dateInput.value;
                 document.getElementById('cancel-end-date').value = dateInput.value;
-                updateCancelHoursSelect();
                 renderCancelations();
             }
         }
 
-        // Перший запуск додатку
         window.onload = function() {
             onDateChanged();
             updateClientsDatalist();
